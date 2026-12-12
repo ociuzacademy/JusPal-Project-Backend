@@ -1,0 +1,144 @@
+{% extends 'adminapp/admin_index.html' %}
+
+{% block title %}{% if article.pk %}Edit Article{% else %}New Article{% endif %} - JusPal Admin{% endblock %}
+
+{% block content %}
+<main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 relative z-10 flex flex-col gap-6">
+
+  {% if article.pk %}
+  {% include 'adminapp/awareness/_tabs.html' with crumb='Edit Article' %}
+  {% else %}
+  {% include 'adminapp/awareness/_tabs.html' with crumb='New Article' %}
+  {% endif %}
+
+  <form method="POST" enctype="multipart/form-data" class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+    {% csrf_token %}
+
+    <!-- ═════════ Main content ═════════ -->
+    <section class="lg:col-span-2 glass-card rounded-2xl p-6 sm:p-7 shadow-2xl space-y-5">
+      <div class="flex items-center gap-3 pb-4 border-b border-slate-200 dark:border-white/10">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-600 flex items-center justify-center text-white">
+          <span class="material-symbols-outlined text-[20px]">{% if article.pk %}edit_note{% else %}post_add{% endif %}</span>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold text-slate-900 dark:text-white">{% if article.pk %}Edit Article{% else %}New Article{% endif %}</h1>
+          {% if article.pk %}<p class="text-[11px] font-mono text-slate-400">/{{ article.slug }} · {{ article.views }} view{{ article.views|pluralize }}</p>{% endif %}
+        </div>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="title" class="block text-xs font-semibold text-slate-700 dark:text-slate-200 uppercase tracking-wider">Title <span class="text-red-500">*</span></label>
+        <input type="text" id="title" name="title" maxlength="200" required
+          value="{% if form %}{{ form.title }}{% else %}{{ article.title }}{% endif %}"
+          placeholder="e.g. How to get free legal aid in Kerala"
+          class="glass-input block w-full h-11 px-3 text-sm rounded-xl" />
+      </div>
+
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between">
+          <label for="summary" class="block text-xs font-semibold text-slate-700 dark:text-slate-200 uppercase tracking-wider">Summary <span class="text-red-500">*</span></label>
+          <span class="text-[11px] font-mono text-slate-400"><span id="summary-count">0</span>/300</span>
+        </div>
+        <textarea id="summary" name="summary" rows="2" maxlength="300" required
+          placeholder="One or two sentences shown on the article card in the app"
+          class="glass-input block w-full px-3 py-2.5 text-sm rounded-xl resize-none">{% if form %}{{ form.summary }}{% else %}{{ article.summary }}{% endif %}</textarea>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="content" class="block text-xs font-semibold text-slate-700 dark:text-slate-200 uppercase tracking-wider">Content <span class="text-red-500">*</span></label>
+        <textarea id="content" name="content" rows="18" required
+          placeholder="Write the full article. Leave a blank line between paragraphs. Start lines with '-' for bullet points or '1.' for steps."
+          class="glass-input block w-full px-3 py-3 text-sm rounded-xl resize-y leading-relaxed">{% if form %}{{ form.content }}{% else %}{{ article.content }}{% endif %}</textarea>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">Plain text. Line breaks are kept exactly as typed in the app.</p>
+      </div>
+    </section>
+
+    <!-- ═════════ Settings sidebar ═════════ -->
+    <aside class="flex flex-col gap-6 lg:sticky lg:top-24">
+      <section class="glass-card rounded-2xl p-6 shadow-xl space-y-4">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-2">
+          <span class="material-symbols-outlined text-[18px] text-emerald-600 dark:text-emerald-400">tune</span>Settings
+        </h2>
+
+        <div class="space-y-1.5">
+          <label for="category" class="block text-xs font-semibold text-slate-700 dark:text-slate-200 uppercase tracking-wider">Department</label>
+          <select id="category" name="category" class="glass-input block w-full h-11 px-3 text-sm rounded-xl cursor-pointer">
+            <option value="">General (no department)</option>
+            {% for c in categories %}
+            <option value="{{ c.id }}"
+              {% if form %}{% if form.category == c.id|stringformat:'d' %}selected{% endif %}{% elif article.category_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="language" class="block text-xs font-semibold text-slate-700 dark:text-slate-200 uppercase tracking-wider">Language</label>
+          <select id="language" name="language" class="glass-input block w-full h-11 px-3 text-sm rounded-xl cursor-pointer">
+            {% for value, label in language_choices %}
+            <option value="{{ value }}"
+              {% if form %}{% if form.language == value %}selected{% endif %}{% elif article.language == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 cursor-pointer select-none">
+          <span>
+            <span class="block text-sm font-semibold text-slate-900 dark:text-white">Publish</span>
+            <span class="block text-[11px] text-slate-500 dark:text-slate-400">Off = save as a draft (hidden from the app)</span>
+          </span>
+          <input type="checkbox" name="is_published" class="w-5 h-5 accent-emerald-600 cursor-pointer"
+            {% if form %}{% if form.is_published == 'on' %}checked{% endif %}{% elif article.is_published %}checked{% endif %} />
+        </label>
+      </section>
+
+      <section class="glass-card rounded-2xl p-6 shadow-xl space-y-3">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-2">
+          <span class="material-symbols-outlined text-[18px] text-amber-600 dark:text-amber-400">image</span>Cover Image
+        </h2>
+        <div class="relative h-36 rounded-xl overflow-hidden bg-gradient-to-br from-emerald-600/20 via-teal-600/15 to-amber-500/15 border border-slate-200 dark:border-white/10">
+          <img id="cover-preview" src="{% if article.cover_image %}{{ article.cover_image.url }}{% endif %}" alt=""
+            class="w-full h-full object-cover {% if not article.cover_image %}hidden{% endif %}" />
+          <div id="cover-placeholder" class="absolute inset-0 flex flex-col items-center justify-center text-slate-400 text-xs gap-1 {% if article.cover_image %}hidden{% endif %}">
+            <span class="material-symbols-outlined text-[32px]">add_photo_alternate</span>Optional
+          </div>
+        </div>
+        <input type="file" name="cover_image" id="cover_image" accept="image/*"
+          class="block w-full text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:px-3 file:py-1.5 file:rounded-lg file:border-0 file:bg-emerald-500/15 file:text-emerald-700 dark:file:text-emerald-300 file:font-semibold file:cursor-pointer" />
+        {% if article.cover_image %}
+        <label class="flex items-center gap-2 text-xs text-red-600 dark:text-red-400 cursor-pointer">
+          <input type="checkbox" name="remove_cover" class="accent-red-600" />Remove current cover
+        </label>
+        {% endif %}
+      </section>
+
+      <div class="flex gap-3">
+        <a href="{% url 'article_list' %}" class="flex-1 h-11 rounded-xl border border-slate-300 dark:border-white/15 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/5 text-sm font-semibold flex items-center justify-center">Cancel</a>
+        <button type="submit" class="flex-[2] h-11 glow-button text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2">
+          <span class="material-symbols-outlined text-[18px]">save</span>{% if article.pk %}Save Changes{% else %}Save Article{% endif %}
+        </button>
+      </div>
+    </aside>
+  </form>
+</main>
+
+<script>
+  // Summary character counter
+  (function () {
+    const summary = document.getElementById('summary');
+    const count = document.getElementById('summary-count');
+    const update = () => { count.textContent = summary.value.length; };
+    summary.addEventListener('input', update);
+    update();
+  })();
+
+  // Cover image preview
+  document.getElementById('cover_image').addEventListener('change', function () {
+    const file = this.files && this.files[0];
+    if (!file) return;
+    const img = document.getElementById('cover-preview');
+    img.src = URL.createObjectURL(file);
+    img.classList.remove('hidden');
+    document.getElementById('cover-placeholder').classList.add('hidden');
+  });
+</script>
+{% endblock %}

@@ -31,4 +31,21 @@ urlpatterns = [
     path('complaints/', views.complaint_list, name='complaint_list'),
     path('complaints/<int:complaint_pk>/', views.complaint_detail, name='complaint_detail'),
     path('complaints/<int:complaint_pk>/assign/', views.assign_complaint_officer, name='assign_complaint_officer'),
+
+    # ── Legal Awareness Content (Admin) ────────────────────────────────────────
+    path('awareness/articles/', views.article_list, name='article_list'),
+    path('awareness/articles/add/', views.add_article, name='add_article'),
+    path('awareness/articles/<int:article_id>/edit/', views.edit_article, name='edit_article'),
+    path('awareness/articles/<int:article_id>/toggle/', views.toggle_article_publish, name='toggle_article_publish'),
+    path('awareness/articles/<int:article_id>/delete/', views.delete_article, name='delete_article'),
+
+    path('awareness/faqs/', views.faq_list, name='faq_list'),
+    path('awareness/faqs/add/', views.add_faq, name='add_faq'),
+    path('awareness/faqs/<int:faq_id>/edit/', views.edit_faq, name='edit_faq'),
+    path('awareness/faqs/<int:faq_id>/delete/', views.delete_faq, name='delete_faq'),
+
+    path('awareness/infographics/', views.infographic_list, name='infographic_list'),
+    path('awareness/infographics/add/', views.add_infographic, name='add_infographic'),
+    path('awareness/infographics/<int:infographic_id>/edit/', views.edit_infographic, name='edit_infographic'),
+    path('awareness/infographics/<int:infographic_id>/delete/', views.delete_infographic, name='delete_infographic'),
 ]

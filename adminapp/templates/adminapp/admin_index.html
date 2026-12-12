@@ -350,6 +350,29 @@
             <span class="material-symbols-outlined text-[18px]">reviews</span>
             <span>Feedback</span>
           </a>
+
+          <!-- Legal Awareness Dropdown -->
+          <div class="relative" id="awareness-dropdown-wrapper">
+            <button id="awareness-menu-btn" onclick="toggleAwarenessMenu(event)" class="nav-link {% if request.resolver_match.url_name in 'article_list add_article edit_article faq_list infographic_list' %}active{% endif %}" type="button" aria-haspopup="true" aria-expanded="false">
+              <span class="material-symbols-outlined text-[18px] text-amber-600 dark:text-amber-400">menu_book</span>
+              <span>Awareness</span>
+              <span class="material-symbols-outlined text-[16px] transition-transform duration-200" id="awareness-arrow">expand_more</span>
+            </button>
+            <div id="awareness-dropdown" class="hidden absolute top-full left-0 mt-2 w-56 rounded-xl glass-dropdown p-1.5 shadow-2xl z-50">
+              <a href="{% url 'article_list' %}" class="dropdown-item {% if request.resolver_match.url_name in 'article_list add_article edit_article' %}bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold{% endif %}">
+                <span class="material-symbols-outlined text-[18px] text-emerald-600 dark:text-emerald-400">article</span>
+                <span>Articles</span>
+              </a>
+              <a href="{% url 'faq_list' %}" class="dropdown-item {% if request.resolver_match.url_name == 'faq_list' %}bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold{% endif %}">
+                <span class="material-symbols-outlined text-[18px] text-teal-600 dark:text-teal-400">quiz</span>
+                <span>FAQs</span>
+              </a>
+              <a href="{% url 'infographic_list' %}" class="dropdown-item {% if request.resolver_match.url_name == 'infographic_list' %}bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold{% endif %}">
+                <span class="material-symbols-outlined text-[18px] text-amber-600 dark:text-amber-400">image</span>
+                <span>Infographics</span>
+              </a>
+            </div>
+          </div>
         </nav>
       </div>
 
@@ -496,6 +519,31 @@
           <span class="text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-0.5 group-hover:translate-x-1 transition-transform">Manage &rarr;</span>
         </div>
       </a>
+
+      <a href="{% url 'article_list' %}" class="glass-tile rounded-2xl p-5 block group hover:border-emerald-500/40 transition-all md:col-span-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-mono uppercase text-emerald-700 dark:text-emerald-300 tracking-wider">Legal Awareness Content</span>
+          <span class="material-symbols-outlined text-emerald-600 dark:text-emerald-400 group-hover:scale-110 transition-transform">menu_book</span>
+        </div>
+        <div class="grid grid-cols-3 gap-4 mt-3">
+          <div>
+            <div class="text-2xl font-bold text-slate-900 dark:text-white">{{ article_count }}</div>
+            <div class="text-xs text-slate-500 dark:text-slate-400">Articles</div>
+          </div>
+          <div>
+            <div class="text-2xl font-bold text-slate-900 dark:text-white">{{ faq_count }}</div>
+            <div class="text-xs text-slate-500 dark:text-slate-400">FAQs</div>
+          </div>
+          <div>
+            <div class="text-2xl font-bold text-slate-900 dark:text-white">{{ infographic_count }}</div>
+            <div class="text-xs text-slate-500 dark:text-slate-400">Infographics</div>
+          </div>
+        </div>
+        <div class="text-xs text-slate-500 dark:text-slate-400 mt-2 flex items-center justify-between">
+          <span>Guides, answers and visuals for app users</span>
+          <span class="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-0.5 group-hover:translate-x-1 transition-transform">Manage &rarr;</span>
+        </div>
+      </a>
     </div>
   </main>
   {% endblock %}
@@ -548,6 +596,7 @@
       
       // Close officer menu if open
       closeOfficerMenu();
+      closeAwarenessMenu();
 
       if (isOpen) {
         menu.classList.add('hidden');
@@ -581,6 +630,7 @@
       
       // Close dept menu if open
       closeDeptMenu();
+      closeAwarenessMenu();
 
       if (isOpen) {
         menu.classList.add('hidden');
@@ -604,8 +654,37 @@
       }
     }
 
+    // Legal Awareness Dropdown Handler
+    function toggleAwarenessMenu(event) {
+      if (event) event.stopPropagation();
+      const menu = document.getElementById('awareness-dropdown');
+      const arrow = document.getElementById('awareness-arrow');
+      const btn = document.getElementById('awareness-menu-btn');
+      const isOpen = !menu.classList.contains('hidden');
+      closeDeptMenu();
+      closeOfficerMenu();
+      menu.classList.toggle('hidden', isOpen);
+      if (arrow) arrow.style.transform = isOpen ? 'rotate(0deg)' : 'rotate(180deg)';
+      if (btn) btn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+    }
+
+    function closeAwarenessMenu() {
+      const menu = document.getElementById('awareness-dropdown');
+      if (menu && !menu.classList.contains('hidden')) {
+        menu.classList.add('hidden');
+        const arrow = document.getElementById('awareness-arrow');
+        const btn = document.getElementById('awareness-menu-btn');
+        if (arrow) arrow.style.transform = 'rotate(0deg)';
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+      }
+    }
+
     // Close dropdowns on outside click
     document.addEventListener('click', function(e) {
+      const awarenessWrapper = document.getElementById('awareness-dropdown-wrapper');
+      if (awarenessWrapper && !awarenessWrapper.contains(e.target)) {
+        closeAwarenessMenu();
+      }
       const deptWrapper = document.getElementById('dept-dropdown-wrapper');
       if (deptWrapper && !deptWrapper.contains(e.target)) {
         closeDeptMenu();

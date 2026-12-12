@@ -1,8 +1,9 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from functools import wraps
-from .models import tbl_admin, Category, Officer
-from django.db.models import Q, Count, Avg
+from .models import tbl_admin, Category, Officer, Article, FAQ, Infographic, ContentLanguage
+from django.db.models import Q, Count, Sum, Avg
+from django.utils.http import url_has_allowed_host_and_scheme
 from juspalapp.models import userreg, Complaints, Feedback
 
 
@@ -60,6 +61,9 @@ def admin_index(request):
         'officer_count': officer_count,
         'category_count': category_count,
         'user_count': user_count,
+        'article_count': Article.objects.count(),
+        'faq_count': FAQ.objects.count(),
+        'infographic_count': Infographic.objects.count(),
     }
     return render(request, "adminapp/admin_index.html", context)
 
@@ -413,6 +417,285 @@ def admin_profile(request):
                 return redirect('admin_profile')
 
     return render(request, 'adminapp/admin_profile.html', {'admin': admin})
+
+
+# ==============================================================================
+# Legal Awareness Content (Articles, FAQs, Infographics)
+# ==============================================================================
+
+def _awareness_common(request):
+    """Fields shared by all awareness content forms: category, language, published flag."""
+    category_id = request.POST.get('category', '')
+    category = Category.objects.filter(pk=category_id).first() if category_id.isdigit() else None
+    language = request.POST.get('language', ContentLanguage.ENGLISH)
+    if language not in ContentLanguage.values:
+        language = ContentLanguage.ENGLISH
+    return category, language, request.POST.get('is_published') == 'on'
+
+
+def _replace_image(instance, field_name, new_file, remove=False):
+    """Swap (or clear) an image field and delete the old file from disk."""
+    current = getattr(instance, field_name)
+    if new_file or remove:
+        if current:
+            current.delete(save=False)
+        setattr(instance, field_name, new_file or None)
+
+
+def _awareness_filters(request, queryset, search_fields):
+    """Apply the search / category / status / language filters used by the awareness list pages."""
+    filters = {
+        'q': request.GET.get('q', '').strip(),
+        'category': request.GET.get('category', ''),
+        'status': request.GET.get('status', ''),
+        'language': request.GET.get('language', ''),
+    }
+    if filters['q']:
+        query = Q()
+        for field in search_fields:
+            query |= Q(**{f'{field}__icontains': filters['q']})
+        queryset = queryset.filter(query)
+    if filters['category'] == 'none':
+        queryset = queryset.filter(category__isnull=True)
+    elif filters['category'].isdigit():
+        queryset = queryset.filter(category_id=filters['category'])
+    if filters['status'] == 'published':
+        queryset = queryset.filter(is_published=True)
+    elif filters['status'] == 'draft':
+        queryset = queryset.filter(is_published=False)
+    if filters['language'] in ContentLanguage.values:
+        queryset = queryset.filter(language=filters['language'])
+    return queryset, filters
+
+
+def _awareness_context(filters, **extra):
+    return {
+        'filters': filters,
+        'is_filtered': any(filters.values()),
+        'categories': Category.objects.order_by('name'),
+        'language_choices': ContentLanguage.choices,
+        **extra,
+    }
+
+
+# ── Articles ──────────────────────────────────────────────────────────────────
+
+@admin_required
+def article_list(request):
+    articles, filters = _awareness_filters(
+        request, Article.objects.select_related('category'), ['title', 'summary', 'content'])
+    stats = Article.objects.aggregate(
+        total=Count('id'),
+        published=Count('id', filter=Q(is_published=True)),
+        drafts=Count('id', filter=Q(is_published=False)),
+        views=Sum('views'),
+    )
+    return render(request, 'adminapp/awareness/article_list.html',
+                  _awareness_context(filters, articles=articles, stats=stats))
+
+
+def _save_article(request, article):
+    """Validate and save the add/edit article form. Returns the error message, or None on success."""
+    title = request.POST.get('title', '').strip()
+    summary = request.POST.get('summary', '').strip()
+    content = request.POST.get('content', '').strip()
+    if not title or not summary or not content:
+        return "Title, summary and content are required."
+    if len(summary) > 300:
+        return "Summary must be 300 characters or fewer."
+
+    article.title = title
+    article.summary = summary
+    article.content = content
+    article.category, article.language, article.is_published = _awareness_common(request)
+    _replace_image(article, 'cover_image', request.FILES.get('cover_image'),
+                   remove=request.POST.get('remove_cover') == 'on')
+    article.save()
+    return None
+
+
+@admin_required
+def add_article(request):
+    article = Article()
+    if request.method == 'POST':
+        error = _save_article(request, article)
+        if not error:
+            state = "published" if article.is_published else "saved as a draft"
+            messages.success(request, f"Article '{article.title}' {state}.")
+            return redirect('article_list')
+        messages.error(request, error)
+    return render(request, 'adminapp/awareness/article_form.html', {
+        'article': article, 'form': request.POST if request.method == 'POST' else None,
+        'categories': Category.objects.order_by('name'), 'language_choices': ContentLanguage.choices,
+    })
+
+
+@admin_required
+def edit_article(request, article_id):
+    article = get_object_or_404(Article, pk=article_id)
+    if request.method == 'POST':
+        error = _save_article(request, article)
+        if not error:
+            messages.success(request, f"Article '{article.title}' updated.")
+            return redirect('article_list')
+        messages.error(request, error)
+    return render(request, 'adminapp/awareness/article_form.html', {
+        'article': article, 'form': request.POST if request.method == 'POST' else None,
+        'categories': Category.objects.order_by('name'), 'language_choices': ContentLanguage.choices,
+    })
+
+
+@admin_required
+def toggle_article_publish(request, article_id):
+    if request.method == 'POST':
+        article = get_object_or_404(Article, pk=article_id)
+        article.is_published = not article.is_published
+        article.save(update_fields=['is_published', 'updated_at'])
+        state = "published" if article.is_published else "moved to drafts"
+        messages.success(request, f"Article '{article.title}' {state}.")
+    # Return to the same filtered list; only accept local admin URLs
+    next_url = request.POST.get('next', '')
+    if next_url.startswith('/adminapp/') and url_has_allowed_host_and_scheme(next_url, allowed_hosts=None):
+        return redirect(next_url)
+    return redirect('article_list')
+
+
+@admin_required
+def delete_article(request, article_id):
+    if request.method == 'POST':
+        article = get_object_or_404(Article, pk=article_id)
+        title = article.title
+        if article.cover_image:
+            article.cover_image.delete(save=False)
+        article.delete()
+        messages.success(request, f"Article '{title}' deleted.")
+    return redirect('article_list')
+
+
+# ── FAQs ──────────────────────────────────────────────────────────────────────
+
+@admin_required
+def faq_list(request):
+    faqs, filters = _awareness_filters(
+        request, FAQ.objects.select_related('category'), ['question', 'answer'])
+    faqs = faqs.order_by('category__name', 'order', 'id')
+    # Group by department for display (uncategorised last)
+    groups = {}
+    for faq in faqs:
+        groups.setdefault(faq.category.name if faq.category else 'General', []).append(faq)
+    grouped = sorted(groups.items(), key=lambda item: (item[0] == 'General', item[0]))
+    stats = FAQ.objects.aggregate(total=Count('id'), published=Count('id', filter=Q(is_published=True)))
+    return render(request, 'adminapp/awareness/faq_list.html',
+                  _awareness_context(filters, grouped_faqs=grouped, faq_count=len(faqs), stats=stats))
+
+
+def _save_faq(request, faq):
+    question = request.POST.get('question', '').strip()
+    answer = request.POST.get('answer', '').strip()
+    if not question or not answer:
+        return "Question and answer are both required."
+    if len(question) > 300:
+        return "Question must be 300 characters or fewer."
+    order = request.POST.get('order', '0').strip()
+    faq.question = question
+    faq.answer = answer
+    faq.order = int(order) if order.isdigit() else 0
+    faq.category, faq.language, faq.is_published = _awareness_common(request)
+    faq.save()
+    return None
+
+
+@admin_required
+def add_faq(request):
+    if request.method == 'POST':
+        faq = FAQ()
+        error = _save_faq(request, faq)
+        if error:
+            messages.error(request, error)
+        else:
+            messages.success(request, "FAQ added.")
+    return redirect('faq_list')
+
+
+@admin_required
+def edit_faq(request, faq_id):
+    faq = get_object_or_404(FAQ, pk=faq_id)
+    if request.method == 'POST':
+        error = _save_faq(request, faq)
+        if error:
+            messages.error(request, error)
+        else:
+            messages.success(request, "FAQ updated.")
+    return redirect('faq_list')
+
+
+@admin_required
+def delete_faq(request, faq_id):
+    if request.method == 'POST':
+        get_object_or_404(FAQ, pk=faq_id).delete()
+        messages.success(request, "FAQ deleted.")
+    return redirect('faq_list')
+
+
+# ── Infographics ──────────────────────────────────────────────────────────────
+
+@admin_required
+def infographic_list(request):
+    infographics, filters = _awareness_filters(
+        request, Infographic.objects.select_related('category'), ['title', 'description'])
+    stats = Infographic.objects.aggregate(total=Count('id'), published=Count('id', filter=Q(is_published=True)))
+    return render(request, 'adminapp/awareness/infographic_list.html',
+                  _awareness_context(filters, infographics=infographics, stats=stats))
+
+
+def _save_infographic(request, infographic):
+    title = request.POST.get('title', '').strip()
+    image = request.FILES.get('image')
+    if not title:
+        return "Title is required."
+    if not image and not infographic.image:
+        return "Please choose an image to upload."
+    infographic.title = title
+    infographic.description = request.POST.get('description', '').strip()
+    infographic.category, infographic.language, infographic.is_published = _awareness_common(request)
+    _replace_image(infographic, 'image', image)
+    infographic.save()
+    return None
+
+
+@admin_required
+def add_infographic(request):
+    if request.method == 'POST':
+        error = _save_infographic(request, Infographic())
+        if error:
+            messages.error(request, error)
+        else:
+            messages.success(request, "Infographic uploaded.")
+    return redirect('infographic_list')
+
+
+@admin_required
+def edit_infographic(request, infographic_id):
+    infographic = get_object_or_404(Infographic, pk=infographic_id)
+    if request.method == 'POST':
+        error = _save_infographic(request, infographic)
+        if error:
+            messages.error(request, error)
+        else:
+            messages.success(request, f"Infographic '{infographic.title}' updated.")
+    return redirect('infographic_list')
+
+
+@admin_required
+def delete_infographic(request, infographic_id):
+    if request.method == 'POST':
+        infographic = get_object_or_404(Infographic, pk=infographic_id)
+        title = infographic.title
+        if infographic.image:
+            infographic.image.delete(save=False)
+        infographic.delete()
+        messages.success(request, f"Infographic '{title}' deleted.")
+    return redirect('infographic_list')
 
 
 # ==============================================================================

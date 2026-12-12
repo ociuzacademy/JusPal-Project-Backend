@@ -1,0 +1,29 @@
+{# Breadcrumbs + Articles / FAQs / Infographics switcher shared by the awareness pages #}
+{% with page=request.resolver_match.url_name %}
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+  <div class="flex items-center gap-2 text-xs font-mono text-slate-500 dark:text-slate-400">
+    <a href="{% url 'admin_index' %}" class="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors flex items-center gap-1">
+      <span class="material-symbols-outlined text-[15px]">home</span>
+      <span>Dashboard</span>
+    </a>
+    <span>/</span>
+    <span>Legal Awareness</span>
+    {% if crumb %}<span>/</span><span class="text-slate-800 dark:text-slate-200 font-semibold">{{ crumb }}</span>{% endif %}
+  </div>
+
+  <nav class="inline-flex self-start md:self-auto p-1 rounded-xl bg-slate-200/60 dark:bg-white/5 border border-slate-300/60 dark:border-white/10 text-xs font-semibold">
+    <a href="{% url 'article_list' %}" class="px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors
+      {% if page in 'article_list add_article edit_article' %}bg-white dark:bg-emerald-500/20 text-emerald-700 dark:text-white shadow-sm{% else %}text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white{% endif %}">
+      <span class="material-symbols-outlined text-[16px]">article</span>Articles
+    </a>
+    <a href="{% url 'faq_list' %}" class="px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors
+      {% if page == 'faq_list' %}bg-white dark:bg-emerald-500/20 text-emerald-700 dark:text-white shadow-sm{% else %}text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white{% endif %}">
+      <span class="material-symbols-outlined text-[16px]">quiz</span>FAQs
+    </a>
+    <a href="{% url 'infographic_list' %}" class="px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors
+      {% if page == 'infographic_list' %}bg-white dark:bg-emerald-500/20 text-emerald-700 dark:text-white shadow-sm{% else %}text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white{% endif %}">
+      <span class="material-symbols-outlined text-[16px]">image</span>Infographics
+    </a>
+  </nav>
+</div>
+{% endwith %}

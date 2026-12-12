@@ -1,0 +1,38 @@
+{# Search / department / status / language filter bar shared by the awareness list pages #}
+<form method="GET" class="glass-card rounded-2xl p-4 shadow-xl flex flex-col lg:flex-row lg:items-center gap-3">
+  <div class="relative flex-1">
+    <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px]">search</span>
+    <input type="text" name="q" value="{{ filters.q }}" placeholder="{{ placeholder|default:'Search...' }}"
+      class="glass-input w-full h-10 pl-9 pr-3 text-xs rounded-xl" />
+  </div>
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 lg:flex">
+    <select name="category" onchange="this.form.submit()" class="glass-input h-10 px-3 text-xs rounded-xl cursor-pointer lg:w-44">
+      <option value="">All departments</option>
+      {% for c in categories %}
+      <option value="{{ c.id }}" {% if filters.category == c.id|stringformat:'d' %}selected{% endif %}>{{ c.name }}</option>
+      {% endfor %}
+      <option value="none" {% if filters.category == 'none' %}selected{% endif %}>General (no department)</option>
+    </select>
+    <select name="status" onchange="this.form.submit()" class="glass-input h-10 px-3 text-xs rounded-xl cursor-pointer lg:w-36">
+      <option value="">All statuses</option>
+      <option value="published" {% if filters.status == 'published' %}selected{% endif %}>Published</option>
+      <option value="draft" {% if filters.status == 'draft' %}selected{% endif %}>{{ draft_label|default:'Draft' }}</option>
+    </select>
+    <select name="language" onchange="this.form.submit()" class="glass-input h-10 px-3 text-xs rounded-xl cursor-pointer lg:w-36">
+      <option value="">All languages</option>
+      {% for value, label in language_choices %}
+      <option value="{{ value }}" {% if filters.language == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="flex items-center gap-2">
+    <button type="submit" class="h-10 px-4 glow-button text-white text-xs font-semibold rounded-xl flex items-center gap-1.5">
+      <span class="material-symbols-outlined text-[16px]">filter_list</span>Apply
+    </button>
+    {% if is_filtered %}
+    <a href="{{ request.path }}" class="h-10 px-3 rounded-xl border border-slate-300 dark:border-white/15 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/5 text-xs font-semibold flex items-center gap-1">
+      <span class="material-symbols-outlined text-[16px]">close</span>Clear
+    </a>
+    {% endif %}
+  </div>
+</form>
