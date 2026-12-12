@@ -1,0 +1,37 @@
+{# Confirm-delete modal shared by the awareness pages. Call openDeleteModal(actionUrl, itemTitle). #}
+<div id="delete-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+  <div class="glass-card w-full max-w-md rounded-2xl p-6 shadow-2xl border border-red-500/25">
+    <div class="flex items-center gap-2.5 pb-4 border-b border-slate-200 dark:border-white/10 mb-4">
+      <div class="w-10 h-10 rounded-xl bg-red-500/15 border border-red-500/30 text-red-600 dark:text-red-400 flex items-center justify-center">
+        <span class="material-symbols-outlined text-[22px]">warning</span>
+      </div>
+      <div>
+        <h3 class="text-base font-bold text-slate-900 dark:text-white">Delete {{ noun }}?</h3>
+        <p class="text-[11px] text-red-600 dark:text-red-400 font-medium">This can't be undone</p>
+      </div>
+    </div>
+    <p class="text-xs text-slate-600 dark:text-slate-300 mb-2">You're about to permanently delete:</p>
+    <div class="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-xs font-semibold text-red-700 dark:text-red-300 break-words" id="delete-item-title"></div>
+    <form id="delete-form" method="POST" action="" class="pt-5 flex items-center justify-end gap-2.5">
+      {% csrf_token %}
+      <button type="button" onclick="closeDeleteModal()" class="px-4 py-2 rounded-xl border border-slate-300 dark:border-white/15 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/5 text-xs font-semibold">Cancel</button>
+      <button type="submit" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 text-white text-xs font-semibold shadow-md flex items-center gap-1.5">
+        <span class="material-symbols-outlined text-[16px]">delete_forever</span>Delete
+      </button>
+    </form>
+  </div>
+</div>
+<script>
+  function openDeleteModal(action, title) {
+    document.getElementById('delete-form').action = action;
+    document.getElementById('delete-item-title').textContent = title;
+    document.getElementById('delete-modal').classList.remove('hidden');
+  }
+  function closeDeleteModal() {
+    document.getElementById('delete-modal').classList.add('hidden');
+  }
+  document.getElementById('delete-modal').addEventListener('click', function (e) {
+    if (e.target === this) closeDeleteModal();
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDeleteModal(); });
+</script>

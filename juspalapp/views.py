@@ -8,7 +8,7 @@ from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from django.db import transaction
-from django.db.models import Case, When, Value, IntegerField, Count, Q, OuterRef, Subquery
+from django.db.models import Case, When, Value, IntegerField, Count, Q, OuterRef, Subquery, F
 from .serializers import *
 from .models import *
 from adminapp.models import *
@@ -601,3 +601,214 @@ class OfficerComplaintUpdateView(APIView):
     def put(self, request, officer_pk, complaint_id):
         return self._update(request, officer_pk, complaint_id)
 
+
+
+#-----------------------------------------------------------------------------------------------------------
+# Legal Awareness Content API's (read-only; only published content is returned)
+#-----------------------------------------------------------------------------------------------------------
+
+AWARENESS_FILTER_PARAMS = [
+    openapi.Parameter('category', openapi.IN_QUERY, type=openapi.TYPE_INTEGER,
+                      description="Department (category) ID"),
+    openapi.Parameter('language', openapi.IN_QUERY, type=openapi.TYPE_STRING,
+                      enum=ContentLanguage.values, description="Content language"),
+    openapi.Parameter('q', openapi.IN_QUERY, type=openapi.TYPE_STRING, description="Search text"),
+]
+
+
+def filter_awareness(request, queryset, search_fields):
+    """Published items only, filtered by ?category=, ?language= and ?q=."""
+    queryset = queryset.filter(is_published=True).select_related('category')
+    category = request.query_params.get('category', '')
+    language = request.query_params.get('language', '')
+    q = request.query_params.get('q', '').strip()
+    if category.isdigit():
+        queryset = queryset.filter(category_id=category)
+    if language in ContentLanguage.values:
+        queryset = queryset.filter(language=language)
+    if q:
+        query = Q()
+        for field in search_fields:
+            query |= Q(**{f'{field}__icontains': q})
+        queryset = queryset.filter(query)
+    return queryset
+
+
+#-----------------------------------------------------------------------------------------------------------
+# Awareness Home API
+#-----------------------------------------------------------------------------------------------------------
+class AwarenessHomeView(APIView):
+    """GET /userapp/awareness/ — everything the app's Legal Awareness home screen needs in one call."""
+
+    @swagger_auto_schema(
+        operation_summary="Legal Awareness home screen",
+        operation_description="Latest and most-read articles, top FAQs and recent infographics, plus totals. "
+                              "Supports ?language= to show one language only.",
+        manual_parameters=[AWARENESS_FILTER_PARAMS[1]],
+        responses={200: "Home screen content"},
+        tags=["Legal Awareness"],
+    )
+    def get(self, request):
+        articles = filter_awareness(request, Article.objects.all(), [])
+        faqs = filter_awareness(request, FAQ.objects.all(), [])
+        infographics = filter_awareness(request, Infographic.objects.all(), [])
+        return Response({
+            'message': 'Legal awareness content fetched successfully',
+            'counts': {
+                'articles': articles.count(),
+                'faqs': faqs.count(),
+                'infographics': infographics.count(),
+            },
+            'latest_articles': ArticleListSerializer(articles.order_by('-created_at')[:5], many=True).data,
+            'popular_articles': ArticleListSerializer(articles.order_by('-views', '-created_at')[:5], many=True).data,
+            'faqs': FAQSerializer(faqs.order_by('order', 'id')[:6], many=True).data,
+            'infographics': InfographicSerializer(infographics.order_by('-created_at')[:6], many=True).data,
+        }, status=status.HTTP_200_OK)
+
+
+#-----------------------------------------------------------------------------------------------------------
+# Awareness Categories API
+#-----------------------------------------------------------------------------------------------------------
+class AwarenessCategoryListView(APIView):
+    """GET /userapp/awareness/categories/ — departments that have published content, with counts."""
+
+    @swagger_auto_schema(
+        operation_summary="Departments with awareness content (for filter chips)",
+        responses={200: "Categories with content counts"},
+        tags=["Legal Awareness"],
+    )
+    def get(self, request):
+        categories = (Category.objects
+                      .annotate(articles_count=Count('articles', filter=Q(articles__is_published=True), distinct=True),
+                                faqs_count=Count('faqs', filter=Q(faqs__is_published=True), distinct=True),
+                                infographics_count=Count('infographics', filter=Q(infographics__is_published=True),
+                                                         distinct=True))
+                      .order_by('name'))
+        data = [
+            {'id': c.id, 'name': c.name, 'articles': c.articles_count, 'faqs': c.faqs_count,
+             'infographics': c.infographics_count}
+            for c in categories
+            if c.articles_count or c.faqs_count or c.infographics_count
+        ]
+        return Response({'message': 'Categories fetched successfully', 'count': len(data), 'data': data},
+                        status=status.HTTP_200_OK)
+
+
+#-----------------------------------------------------------------------------------------------------------
+# Article List API
+#-----------------------------------------------------------------------------------------------------------
+class ArticleListView(APIView):
+    """GET /userapp/awareness/articles/ — published articles (cards, without full content)."""
+    serializer_class = ArticleListSerializer
+
+    @swagger_auto_schema(
+        operation_summary="List articles",
+        operation_description="Newest first; use ?sort=popular for most-read first.",
+        manual_parameters=AWARENESS_FILTER_PARAMS + [
+            openapi.Parameter('sort', openapi.IN_QUERY, type=openapi.TYPE_STRING,
+                              enum=['latest', 'popular'], description="Sort order (default latest)"),
+        ],
+        responses={200: ArticleListSerializer(many=True)},
+        tags=["Legal Awareness"],
+    )
+    def get(self, request):
+        articles = filter_awareness(request, Article.objects.all(), ['title', 'summary', 'content'])
+        if request.query_params.get('sort') == 'popular':
+            articles = articles.order_by('-views', '-created_at')
+        serializer = self.serializer_class(articles, many=True)
+        return Response({'message': 'Articles fetched successfully',
+                         'count': len(serializer.data),
+                         'data': serializer.data},
+                        status=status.HTTP_200_OK)
+
+
+#-----------------------------------------------------------------------------------------------------------
+# Article Detail API
+#-----------------------------------------------------------------------------------------------------------
+class ArticleDetailView(APIView):
+    """GET /userapp/awareness/articles/<slug>/ — one full article; counts a view."""
+    serializer_class = ArticleDetailSerializer
+
+    @swagger_auto_schema(
+        operation_summary="Get an article (full content)",
+        operation_description="Adds one to the article's view count and returns up to 3 related articles "
+                              "from the same department.",
+        responses={200: ArticleDetailSerializer, 404: "Article not found"},
+        tags=["Legal Awareness"],
+    )
+    def get(self, request, slug):
+        article = Article.objects.select_related('category').filter(slug=slug, is_published=True).first()
+        if not article:
+            return Response({'error': 'Article not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        # Atomic increment, so simultaneous readers don't overwrite each other's count
+        Article.objects.filter(pk=article.pk).update(views=F('views') + 1)
+        article.refresh_from_db(fields=['views'])
+
+        related = Article.objects.none()
+        if article.category_id:
+            related = (Article.objects.filter(is_published=True, category_id=article.category_id)
+                       .exclude(pk=article.pk).select_related('category').order_by('-views', '-created_at')[:3])
+
+        return Response({'message': 'Article fetched successfully',
+                         'data': self.serializer_class(article).data,
+                         'related_articles': ArticleListSerializer(related, many=True).data},
+                        status=status.HTTP_200_OK)
+
+
+#-----------------------------------------------------------------------------------------------------------
+# FAQ List API
+#-----------------------------------------------------------------------------------------------------------
+class FAQListView(APIView):
+    """GET /userapp/awareness/faqs/ — published FAQs."""
+    serializer_class = FAQSerializer
+
+    @swagger_auto_schema(
+        operation_summary="List FAQs",
+        operation_description="Sorted by department, then the admin-set order. "
+                              "`grouped` lists the same FAQs grouped by department.",
+        manual_parameters=AWARENESS_FILTER_PARAMS,
+        responses={200: FAQSerializer(many=True)},
+        tags=["Legal Awareness"],
+    )
+    def get(self, request):
+        faqs = (filter_awareness(request, FAQ.objects.all(), ['question', 'answer'])
+                .order_by('category__name', 'order', 'id'))
+        data = self.serializer_class(faqs, many=True).data
+
+        groups = {}
+        for item in data:
+            key = item['category'] or 0
+            group = groups.setdefault(key, {'category': item['category'],
+                                            'category_name': item['category_name'] or 'General',
+                                            'faqs': []})
+            group['faqs'].append(item)
+        grouped = sorted(groups.values(), key=lambda g: (g['category'] is None, g['category_name']))
+
+        return Response({'message': 'FAQs fetched successfully',
+                         'count': len(data),
+                         'data': data,
+                         'grouped': grouped},
+                        status=status.HTTP_200_OK)
+
+
+#-----------------------------------------------------------------------------------------------------------
+# Infographic List API
+#-----------------------------------------------------------------------------------------------------------
+class InfographicListView(APIView):
+    """GET /userapp/awareness/infographics/ — published infographics, newest first."""
+    serializer_class = InfographicSerializer
+
+    @swagger_auto_schema(
+        operation_summary="List infographics",
+        manual_parameters=AWARENESS_FILTER_PARAMS,
+        responses={200: InfographicSerializer(many=True)},
+        tags=["Legal Awareness"],
+    )
+    def get(self, request):
+        infographics = filter_awareness(request, Infographic.objects.all(), ['title', 'description'])
+        serializer = self.serializer_class(infographics, many=True)
+        return Response({'message': 'Infographics fetched successfully',
+                         'count': len(serializer.data),
+                         'data': serializer.data},
+                        status=status.HTTP_200_OK)

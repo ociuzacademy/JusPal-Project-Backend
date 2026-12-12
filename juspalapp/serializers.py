@@ -265,3 +265,42 @@ class ChatAskSerializer(serializers.Serializer):
         trim_whitespace=True,
         help_text="The user's question or description of their problem"
     )
+
+
+#-----------------------------------------------------------------------------------------------------------
+# Legal Awareness Content Serializers (read-only, for the app)
+#-----------------------------------------------------------------------------------------------------------
+
+class ArticleListSerializer(MediaPathModelSerializer):
+    """Article card: everything except the full content."""
+    category_name = serializers.CharField(source='category.name', read_only=True, default=None)
+
+    class Meta:
+        model = Article
+        fields = ['id', 'slug', 'title', 'summary', 'cover_image', 'category', 'category_name',
+                  'language', 'views', 'created_at', 'updated_at']
+        read_only_fields = fields
+
+
+class ArticleDetailSerializer(ArticleListSerializer):
+    class Meta(ArticleListSerializer.Meta):
+        fields = ArticleListSerializer.Meta.fields + ['content']
+        read_only_fields = fields
+
+
+class FAQSerializer(MediaPathModelSerializer):
+    category_name = serializers.CharField(source='category.name', read_only=True, default=None)
+
+    class Meta:
+        model = FAQ
+        fields = ['id', 'question', 'answer', 'category', 'category_name', 'language', 'order']
+        read_only_fields = fields
+
+
+class InfographicSerializer(MediaPathModelSerializer):
+    category_name = serializers.CharField(source='category.name', read_only=True, default=None)
+
+    class Meta:
+        model = Infographic
+        fields = ['id', 'title', 'image', 'description', 'category', 'category_name', 'language', 'created_at']
+        read_only_fields = fields

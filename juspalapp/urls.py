@@ -41,6 +41,16 @@ urlpatterns = [
     path('complaints/<str:complaint_id>/', ComplaintDetailView.as_view(), name='complaint_detail'),
 
     #---------------------------------------------------------------------------------------------------------
+    #   User Legal Awareness URL's
+    #-----------------------------------------------------------------------------------------------------------
+    path('awareness/', AwarenessHomeView.as_view(), name='awareness_home'),
+    path('awareness/categories/', AwarenessCategoryListView.as_view(), name='awareness_categories'),
+    path('awareness/articles/', ArticleListView.as_view(), name='awareness_articles'),
+    path('awareness/articles/<slug:slug>/', ArticleDetailView.as_view(), name='awareness_article_detail'),
+    path('awareness/faqs/', FAQListView.as_view(), name='awareness_faqs'),
+    path('awareness/infographics/', InfographicListView.as_view(), name='awareness_infographics'),
+
+    #---------------------------------------------------------------------------------------------------------
     #   User Legal Aid Chatbot URL's
     #-----------------------------------------------------------------------------------------------------------
     path('chatbot/ask/', ChatbotAskView.as_view(), name='chatbot_ask'),
