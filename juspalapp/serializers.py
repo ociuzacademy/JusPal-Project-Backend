@@ -266,6 +266,13 @@ class ChatAskSerializer(serializers.Serializer):
         help_text="The user's question or description of their problem"
     )
 
+#-----------------------------------------------------------------------------------------------------------
+# Feedback Serializers
+#-----------------------------------------------------------------------------------------------------------
+class FeedbackSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Feedback
+        fields = ['id', 'user', 'rate', 'feedback','created_at']
 
 #-----------------------------------------------------------------------------------------------------------
 # Legal Awareness Content Serializers (read-only, for the app)
